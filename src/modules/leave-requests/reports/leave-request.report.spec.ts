@@ -31,6 +31,8 @@ const request = {
   },
 } as any;
 const contentText = (definition: object) => JSON.stringify(definition);
+const occurrences = (value: string, search: string) =>
+  value.split(search).length - 1;
 
 describe('Leave request PDF formats', () => {
   it('keeps the HR to Director General memo for long leaves', () => {
@@ -40,6 +42,7 @@ describe('Leave request PDF formats', () => {
     expect(text).toContain('ING. KEVIN ERNESTO MENDOZA LIRA');
     expect(text).toContain('DR. RAFAEL ENRIQUE RODRIGUEZ ALVARADO');
     expect(text).toContain('La Dirección de Recursos Humanos y Capacitación');
+    expect(occurrences(text, 'ING. KEVIN ERNESTO MENDOZA LIRA')).toBe(1);
   });
   it('issues licenses of up to three days from Human Resources', () => {
     const text = contentText(buildFinalLeaveDecisionReport(request));
@@ -50,6 +53,7 @@ describe('Leave request PDF formats', () => {
     expect(text).toContain('La Dirección de Recursos Humanos y Capacitación');
     expect(text).toContain('hr-signature.png');
     expect(text).not.toContain('DR. RAFAEL ENRIQUE RODRIGUEZ ALVARADO');
+    expect(occurrences(text, 'ING. KEVIN ERNESTO MENDOZA LIRA')).toBe(1);
   });
   it('keeps the Director General resolution for licenses of four or more days', () => {
     const report = buildFinalLeaveDecisionReport({
@@ -61,6 +65,7 @@ describe('Leave request PDF formats', () => {
     expect(text).toContain('esta Dirección General establece');
     expect(text).toContain('director-general-signature.jpg');
     expect(text).not.toContain('ING. KEVIN ERNESTO MENDOZA LIRA');
+    expect(occurrences(text, 'DR. RAFAEL ENRIQUE RODRIGUEZ ALVARADO')).toBe(1);
     expect(text).not.toContain('-365');
     expect(report.background).toEqual(
       expect.objectContaining({

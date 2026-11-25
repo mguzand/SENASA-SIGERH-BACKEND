@@ -12,6 +12,12 @@ const DIRECTOR_TITLE = 'DIRECTOR GENERAL DEL SENASA';
 const HR_DIRECTOR = 'ING. KEVIN ERNESTO MENDOZA LIRA';
 const HR_TITLE = 'DIRECTOR DE RECURSOS HUMANOS Y CAPACITACION DEL SENASA';
 const LETTERHEAD = join(__dirname, '../assets/official-letterhead.png');
+// Posición vertical de las firmas. Un valor menor las sube; uno mayor las baja.
+const HR_SIGNATURE_TOP_MARGIN = -340;
+const GENERAL_DIRECTOR_SIGNATURE_TOP_MARGIN = -345;
+// Posición horizontal respecto al centro. Negativo: izquierda; positivo: derecha.
+const HR_SIGNATURE_HORIZONTAL_OFFSET = 30;
+const GENERAL_DIRECTOR_SIGNATURE_HORIZONTAL_OFFSET = -40;
 
 const employeeName = (request: LeaveRequest) =>
   [
@@ -214,14 +220,11 @@ export const buildHrToDirectorLeaveReport = (
       image: join(__dirname, '../assets/hr-signature.png'),
       width: 230,
       alignment: 'center',
-      margin: [0, 22, 0, 0],
-    },
-    {
-      text: `${HR_DIRECTOR}\n${HR_TITLE}`,
-      bold: true,
-      alignment: 'center',
-      fontSize: 9,
-      margin: [0, -10, 0, 0],
+      margin: [0, 0, 0, 0],
+      relativePosition: {
+        x: HR_SIGNATURE_HORIZONTAL_OFFSET,
+        y: HR_SIGNATURE_TOP_MARGIN,
+      },
     },
     { text: 'Cc: Archivo', fontSize: 9, margin: [0, 18, 0, 0] },
   ]);
@@ -295,19 +298,16 @@ export const buildFinalLeaveDecisionReport = (
       ),
       width: requiresDirectorResolution ? 300 : 230,
       alignment: 'center',
-      margin: [0, 24, 0, 0],
+      relativePosition: {
+        x: requiresDirectorResolution
+          ? GENERAL_DIRECTOR_SIGNATURE_HORIZONTAL_OFFSET
+          : HR_SIGNATURE_HORIZONTAL_OFFSET,
+        y: requiresDirectorResolution
+          ? GENERAL_DIRECTOR_SIGNATURE_TOP_MARGIN
+          : HR_SIGNATURE_TOP_MARGIN,
+      },
+      margin: [0, 0, 0, 0],
     },
-    ...(requiresDirectorResolution
-      ? []
-      : [
-          {
-            text: `${HR_DIRECTOR}\n${HR_TITLE}`,
-            bold: true,
-            alignment: 'center',
-            fontSize: 9,
-            margin: [0, -10, 0, 0],
-          },
-        ]),
     { text: 'Cc: Archivo', fontSize: 9, margin: [0, 18, 0, 0] },
   ]);
 };
