@@ -52,13 +52,21 @@ describe('Leave request PDF formats', () => {
     expect(text).not.toContain('DR. RAFAEL ENRIQUE RODRIGUEZ ALVARADO');
   });
   it('keeps the Director General resolution for licenses of four or more days', () => {
-    const text = contentText(
-      buildFinalLeaveDecisionReport({ ...request, businessDays: 4 }),
-    );
+    const report = buildFinalLeaveDecisionReport({
+      ...request,
+      businessDays: 4,
+    });
+    const text = contentText(report);
     expect(text).toContain('DIRECTOR GENERAL DEL SENASA');
     expect(text).toContain('esta Dirección General establece');
     expect(text).toContain('director-general-signature.jpg');
     expect(text).not.toContain('ING. KEVIN ERNESTO MENDOZA LIRA');
+    expect(text).not.toContain('-365');
+    expect(report.background).toEqual(
+      expect.objectContaining({
+        image: expect.stringContaining('official-letterhead.png'),
+      }),
+    );
   });
   it('uses the active nominal position, modality and written period dates', () => {
     const text = contentText(buildFinalLeaveDecisionReport(request));

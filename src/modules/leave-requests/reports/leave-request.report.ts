@@ -11,6 +11,7 @@ const DIRECTOR = 'DR. RAFAEL ENRIQUE RODRIGUEZ ALVARADO';
 const DIRECTOR_TITLE = 'DIRECTOR GENERAL DEL SENASA';
 const HR_DIRECTOR = 'ING. KEVIN ERNESTO MENDOZA LIRA';
 const HR_TITLE = 'DIRECTOR DE RECURSOS HUMANOS Y CAPACITACION DEL SENASA';
+const LETTERHEAD = join(__dirname, '../assets/official-letterhead.png');
 
 const employeeName = (request: LeaveRequest) =>
   [
@@ -114,7 +115,13 @@ const definition = (
   content: TDocumentDefinitions['content'],
 ): TDocumentDefinitions => ({
   pageSize: 'LETTER',
-  pageMargins: [55, 60, 55, 48],
+  pageMargins: [55, 112, 55, 72],
+  background: {
+    image: LETTERHEAD,
+    width: 612,
+    height: 792,
+    absolutePosition: { x: 0, y: 0 },
+  },
   defaultStyle: { font: 'Georgias', fontSize: 10.5, lineHeight: 1.15 },
   content,
 });
@@ -286,22 +293,22 @@ export const buildFinalLeaveDecisionReport = (
           ? '../assets/director-general-signature.jpg'
           : '../assets/hr-signature.png',
       ),
-      width: requiresDirectorResolution ? 320 : 230,
+      width: requiresDirectorResolution ? 300 : 230,
       alignment: 'center',
-      margin: [0, -365, -110, 0],
+      margin: [0, 24, 0, 0],
     },
     ...(requiresDirectorResolution
       ? []
       : [
-          // {
-          //   text: `${HR_DIRECTOR}\n${HR_TITLE}`,
-          //   bold: true,
-          //   alignment: 'center',
-          //   fontSize: 9,
-          //   margin: [0, 300, 0, 0],
-          // },
+          {
+            text: `${HR_DIRECTOR}\n${HR_TITLE}`,
+            bold: true,
+            alignment: 'center',
+            fontSize: 9,
+            margin: [0, -10, 0, 0],
+          },
         ]),
-    { text: 'Cc: Archivo', fontSize: 9, margin: [0, 310, 0, 0] },
+    { text: 'Cc: Archivo', fontSize: 9, margin: [0, 18, 0, 0] },
   ]);
 };
 

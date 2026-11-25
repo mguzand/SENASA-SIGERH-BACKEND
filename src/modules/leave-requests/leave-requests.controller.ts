@@ -14,9 +14,9 @@ import type { AuthenticatedRequest } from '../../common/auth/interfaces/authenti
 import { CreateLeaveRequestDto } from './dto/create-leave-request.dto';
 import { ListLeaveRequestsDto } from './dto/list-leave-requests.dto';
 import { ReviewLeaveRequestDto } from './dto/review-leave-request.dto';
-import { LeaveRequestsService } from './leave-requests.service';
-import { UpdateLeaveDocumentsDto } from './dto/update-leave-documents.dto';
 import { UpdateLeaveClassificationDto } from './dto/update-leave-classification.dto';
+import { UpdateLeaveDocumentsDto } from './dto/update-leave-documents.dto';
+import { LeaveRequestsService } from './leave-requests.service';
 
 @Controller('leave-requests')
 export class LeaveRequestsController {
