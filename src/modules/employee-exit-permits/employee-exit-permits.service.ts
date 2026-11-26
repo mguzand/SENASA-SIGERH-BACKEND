@@ -1216,28 +1216,41 @@ export class EmployeeExitPermitsService {
     const scheduledExit = this.timeToMinutes(employee.schedule.endTime);
     const earnedDays = (marks || [])
       .map((mark: any) => {
+        const date = this.normalizeWatchDate(mark.Fecha);
+        const isWeekend = this.isWeekendDate(date);
         const actualEntry = mark.Hora_Ingreso
           ? this.timeToMinutes(mark.Hora_Ingreso)
           : null;
         const actualExit = mark.Hora_Salida
           ? this.timeToMinutes(mark.Hora_Salida)
           : null;
-        const entryMinutes = actualEntry === null
-          ? 0
-          : this.calculateEarlyCompensatoryMinutes(scheduledEntry, actualEntry);
-        const exitMinutes = actualExit === null
-          ? 0
-          : this.calculateCompensatoryMinutes(scheduledExit, actualExit);
-        const earnedMinutes = entryMinutes + exitMinutes;
+        const weekendMinutes =
+          isWeekend && actualEntry !== null && actualExit !== null
+            ? this.calculateWeekendCompensatoryMinutes(actualEntry, actualExit)
+            : 0;
+        const entryMinutes =
+          isWeekend || actualEntry === null
+            ? 0
+            : this.calculateEarlyCompensatoryMinutes(
+                scheduledEntry,
+                actualEntry,
+              );
+        const exitMinutes =
+          isWeekend || actualExit === null
+            ? 0
+            : this.calculateCompensatoryMinutes(scheduledExit, actualExit);
+        const earnedMinutes = weekendMinutes + entryMinutes + exitMinutes;
         // Each block (before entry or after exit) must independently reach two
         // hours. Once it qualifies, the complete excess of that block is credited.
         if (!earnedMinutes) return null;
         return {
-          date: this.normalizeWatchDate(mark.Fecha),
+          date,
+          isWeekend,
           scheduledEntry: employee.schedule.startTime,
           actualEntry: mark.Hora_Ingreso || null,
           scheduledExit: employee.schedule.endTime,
           actualExit: mark.Hora_Salida || null,
+          weekendMinutes,
           entryMinutes,
           exitMinutes,
           minutes: earnedMinutes,
@@ -1245,10 +1258,12 @@ export class EmployeeExitPermitsService {
       })
       .filter(Boolean) as Array<{
       date: string;
+      isWeekend: boolean;
       scheduledEntry: string;
       actualEntry: string | null;
       scheduledExit: string;
       actualExit: string | null;
+      weekendMinutes: number;
       entryMinutes: number;
       exitMinutes: number;
       minutes: number;
@@ -1377,6 +1392,25 @@ export class EmployeeExitPermitsService {
   ) {
     const earlyTime = Math.max(scheduledEntryMinutes - actualEntryMinutes, 0);
     return earlyTime >= 120 ? earlyTime : 0;
+  }
+
+  private calculateWeekendCompensatoryMinutes(
+    actualEntryMinutes: number,
+    actualExitMinutes: number,
+  ) {
+    return Math.max(actualExitMinutes - actualEntryMinutes, 0);
+  }
+
+  private isWeekendDate(value: string) {
+    const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!match) return false;
+    const date = new Date(
+      Number(match[1]),
+      Number(match[2]) - 1,
+      Number(match[3]),
+      12,
+    );
+    return date.getDay() === 0 || date.getDay() === 6;
   }
 
   private normalizeWatchDate(value: unknown) {
