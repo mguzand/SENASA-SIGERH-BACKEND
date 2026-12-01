@@ -830,11 +830,6 @@ export class EmployeeExitPermitsService {
       throw new BadRequestException(
         'La fecha final no puede ser anterior a la fecha inicial.',
       );
-    if (dto.endDate >= this.localDateInTegucigalpa()) {
-      throw new BadRequestException(
-        'La autorización solo puede incluir fechas anteriores a hoy.',
-      );
-    }
     const employee = await this.employeeRepository.findOne({
       where: { id: dto.employeeId },
     });

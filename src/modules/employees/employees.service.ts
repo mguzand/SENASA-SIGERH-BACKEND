@@ -214,6 +214,7 @@ export class EmployeesService {
               COUNT(*) FILTER (
                 WHERE request_type = 'vacation'
                   AND EXTRACT(YEAR FROM start_date)::int = $2
+                  AND UPPER(status) IN ('PENDING', 'APPROVED')
               )::int AS "vacationsCurrentYear"
          FROM requests`,
       [employeeId, currentYear],
