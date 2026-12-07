@@ -449,8 +449,6 @@ export class AreaManagerService {
     id: string,
     params: {
       type?: string;
-      from?: string;
-      to?: string;
       page?: string;
       limit?: string;
     },
@@ -473,9 +471,8 @@ export class AreaManagerService {
       serializeDateOnly(assignment.assignment_end_date) ||
       serializeDateOnly(assignment.updated_at) ||
       serializeDateOnly(new Date())!;
-    const from =
-      params.from && params.from > startDate ? params.from : startDate;
-    const to = params.to && params.to < endDate ? params.to : endDate;
+    const from = startDate;
+    const to = endDate;
     const allowedTypes = ['all', 'vacation', 'exit-permit', 'leave'];
     const type = allowedTypes.includes(params.type || '')
       ? params.type!

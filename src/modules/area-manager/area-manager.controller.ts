@@ -51,15 +51,11 @@ export class AreaManagerController {
     @Param('scope') scope: string,
     @Param('id') id: string,
     @Query('type') type?: string,
-    @Query('from') from?: string,
-    @Query('to') to?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
     return this.areaManagerService.findAssignmentActivity(scope, id, {
       type,
-      from,
-      to,
       page,
       limit,
     });
