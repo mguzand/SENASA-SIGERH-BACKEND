@@ -1,7 +1,11 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { AreaManagerRole } from './interfaces/area-manager-role.enum';
 import { AreaManager } from './entities/area-manager.entity';
-import { Brackets, LessThanOrEqual, Repository } from 'typeorm';
+import { Brackets, DataSource, LessThanOrEqual, Repository } from 'typeorm';
 import { InjectRepository } from '@nestjs/typeorm';
 import { StorageService } from 'src/common/services/storage.service';
 import { randomUUID } from 'crypto';
@@ -22,6 +26,7 @@ export class AreaManagerService {
     @InjectRepository(RegionalManager)
     private readonly regionalManagerRepository: Repository<RegionalManager>,
     private readonly storageService: StorageService,
+    private readonly dataSource: DataSource,
   ) {}
 
   async findAll(params: ListAreaManagersDto) {
@@ -155,6 +160,8 @@ export class AreaManagerService {
           isDelegate: record.is_a_delegate,
           documentUrl: record.url_document,
           createdAt: record.created_at,
+          assignmentStartDate: serializeDateOnly(record.assignment_start_date),
+          assignmentEndDate: serializeDateOnly(record.assignment_end_date),
           delegationEndDate: serializeDateOnly(record.delegation_end_date),
         };
       }),
@@ -186,6 +193,13 @@ export class AreaManagerService {
       );
     }
 
+    const assignmentStartDate = parseDateOnly(dto.assignment_start_date);
+    if (!assignmentStartDate) {
+      throw new BadRequestException(
+        'La fecha de inicio de la gestión no es válida',
+      );
+    }
+
     const delegationEndDate = dto.is_a_delegate
       ? parseDateOnly(dto.delegation_end_date) || null
       : null;
@@ -198,11 +212,10 @@ export class AreaManagerService {
 
     if (
       delegationEndDate &&
-      delegationEndDate.getTime() <
-        (parseDateOnly(new Date()) || new Date()).getTime()
+      delegationEndDate.getTime() < assignmentStartDate.getTime()
     ) {
       throw new BadRequestException(
-        'La fecha de finalización de la delegación no puede ser anterior a hoy',
+        'La fecha de finalización no puede ser anterior al inicio de la gestión',
       );
     }
 
@@ -232,7 +245,8 @@ export class AreaManagerService {
         },
       });
 
-      const activeBoss = activeRecords.find((item) => !item.is_a_delegate) || null;
+      const activeBoss =
+        activeRecords.find((item) => !item.is_a_delegate) || null;
       const activeDelegate =
         activeRecords.find((item) => item.is_a_delegate) || null;
 
@@ -244,6 +258,7 @@ export class AreaManagerService {
       }
 
       if (activeRecords.length) {
+        const previousEndDate = this.previousDate(assignmentStartDate);
         await this.areaManagerRepository.update(
           {
             area_id: dto.area_id,
@@ -252,6 +267,7 @@ export class AreaManagerService {
           },
           {
             is_active: false,
+            assignment_end_date: previousEndDate,
           },
         );
       }
@@ -262,6 +278,8 @@ export class AreaManagerService {
         role: AreaManagerRole.BOSS,
         is_a_delegate: dto.is_a_delegate,
         is_active: true,
+        assignment_start_date: assignmentStartDate,
+        assignment_end_date: null,
         url_document: filePath,
         delegation_end_date: delegationEndDate,
         suspended_boss_id: dto.is_a_delegate ? suspendedBossId : null,
@@ -300,6 +318,8 @@ export class AreaManagerService {
 
     for (const delegate of expiredDelegates) {
       delegate.is_active = false;
+      delegate.assignment_end_date =
+        delegate.delegation_end_date || parseDateOnly(new Date());
       await this.areaManagerRepository.save(delegate);
 
       const suspendedBoss = delegate.suspended_boss_id
@@ -329,11 +349,239 @@ export class AreaManagerService {
 
       if (bossToRestore) {
         bossToRestore.is_active = true;
+        bossToRestore.assignment_start_date = parseDateOnly(new Date());
+        bossToRestore.assignment_end_date = null;
         await this.areaManagerRepository.save(bossToRestore);
       }
     }
 
     return expiredDelegates.length;
+  }
+
+  async findAssignmentHistory(params: {
+    scope?: string;
+    search?: string;
+    page?: string;
+    limit?: string;
+  }) {
+    const allowedScopes = ['area', 'regional', 'hr-liaison', 'leave-approver'];
+    const scope = allowedScopes.includes(params.scope || '')
+      ? params.scope!
+      : 'area';
+    const page = Math.max(Number(params.page) || 1, 1);
+    const limit = Math.min(Math.max(Number(params.limit) || 10, 1), 50);
+    const search = params.search?.trim().toLowerCase();
+
+    if (scope === 'area') {
+      const query = this.areaManagerRepository
+        .createQueryBuilder('assignment')
+        .leftJoinAndSelect('assignment.employee', 'employee')
+        .leftJoinAndSelect('assignment.area', 'area')
+        .where('assignment.role = :role', { role: AreaManagerRole.BOSS })
+        .andWhere('assignment.is_active = false');
+      this.applyAssignmentSearch(query, search, 'area');
+      const [records, total] = await query
+        .orderBy('assignment.assignment_end_date', 'DESC')
+        .addOrderBy('assignment.created_at', 'DESC')
+        .skip((page - 1) * limit)
+        .take(limit)
+        .getManyAndCount();
+      return {
+        data: records.map((record) => ({
+          id: record.id,
+          scope,
+          employeeId: record.employee_id,
+          employeeName: this.employeeName(record.employee),
+          employeeCode: this.employeeCode(record.employee),
+          assignmentName: record.area?.name || 'Sin área',
+          roleLabel: record.is_a_delegate ? 'Delegado' : 'Jefe',
+          assignmentStartDate: serializeDateOnly(record.assignment_start_date),
+          assignmentEndDate: serializeDateOnly(record.assignment_end_date),
+          documentUrl: record.url_document,
+        })),
+        meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+      };
+    }
+
+    const role =
+      scope === 'regional'
+        ? RegionalManagerRole.REGIONAL_MANAGER
+        : scope === 'hr-liaison'
+          ? RegionalManagerRole.HR_LIAISON
+          : RegionalManagerRole.LEAVE_FINAL_APPROVER;
+    const query = this.regionalManagerRepository
+      .createQueryBuilder('assignment')
+      .leftJoinAndSelect('assignment.employee', 'employee')
+      .leftJoinAndSelect('assignment.regional', 'regional')
+      .where('assignment.role = :role', { role })
+      .andWhere('assignment.is_active = false');
+    this.applyAssignmentSearch(query, search, 'regional');
+    const [records, total] = await query
+      .orderBy('assignment.assignment_end_date', 'DESC')
+      .addOrderBy('assignment.created_at', 'DESC')
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getManyAndCount();
+    return {
+      data: records.map((record) => ({
+        id: record.id,
+        scope,
+        employeeId: record.employee_id,
+        employeeName: this.employeeName(record.employee),
+        employeeCode: this.employeeCode(record.employee),
+        assignmentName: record.regional?.name || 'Sin regional',
+        roleLabel:
+          scope === 'regional'
+            ? 'Jefe regional'
+            : scope === 'hr-liaison'
+              ? 'Enlace de RR. HH.'
+              : 'Aprobador de licencias',
+        assignmentStartDate: serializeDateOnly(record.assignment_start_date),
+        assignmentEndDate: serializeDateOnly(record.assignment_end_date),
+        documentUrl: null,
+      })),
+      meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
+  }
+
+  async findAssignmentActivity(
+    scope: string,
+    id: string,
+    params: {
+      type?: string;
+      from?: string;
+      to?: string;
+      page?: string;
+      limit?: string;
+    },
+  ) {
+    const isArea = scope === 'area';
+    const assignment = isArea
+      ? await this.areaManagerRepository.findOne({ where: { id } })
+      : await this.regionalManagerRepository.findOne({ where: { id } });
+    if (!assignment)
+      throw new NotFoundException('Gestión histórica no encontrada');
+
+    const startDate = serializeDateOnly(assignment.assignment_start_date);
+    const endDate =
+      serializeDateOnly(assignment.assignment_end_date) ||
+      serializeDateOnly(new Date())!;
+    const from =
+      params.from && params.from > startDate! ? params.from : startDate;
+    const to = params.to && params.to < endDate ? params.to : endDate;
+    const allowedTypes = ['all', 'vacation', 'exit-permit', 'leave'];
+    const type = allowedTypes.includes(params.type || '')
+      ? params.type!
+      : 'all';
+    const page = Math.max(Number(params.page) || 1, 1);
+    const limit = Math.min(Math.max(Number(params.limit) || 10, 1), 50);
+    const values: unknown[] = [assignment.employee_id, from, to];
+    const typeFilter = type === 'all' ? '' : `WHERE request_type = $4`;
+    if (type !== 'all') values.push(type);
+
+    const union = this.managerActivityUnionSql();
+    const [count] = await this.dataSource.query(
+      `WITH activity AS (${union}) SELECT COUNT(*)::int AS total FROM activity ${typeFilter}`,
+      values,
+    );
+    values.push(limit, (page - 1) * limit);
+    const rows = await this.dataSource.query(
+      `WITH activity AS (${union})
+       SELECT * FROM activity ${typeFilter}
+       ORDER BY reviewed_at DESC, id DESC
+       LIMIT $${values.length - 1} OFFSET $${values.length}`,
+      values,
+    );
+    const total = Number(count?.total || 0);
+    return {
+      assignment: { id, scope, startDate, endDate },
+      data: rows,
+      meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
+  }
+
+  private managerActivityUnionSql() {
+    return `
+      SELECT request.id, 'vacation'::text AS request_type,
+             request.start_date, request.end_date, review.reviewed_at,
+             review.decision, review.observation, review.step,
+             CONCAT_WS(' ', employee."firstName", employee."middleName", employee."lastName", employee."secondLastName") AS employee_name,
+             NULL::text AS request_number
+        FROM vacation_requests request
+        JOIN employees employee ON employee.id = request.employee_id
+        CROSS JOIN LATERAL (VALUES
+          (request.boss_employee_id, request.boss_reviewed_at, request.boss_status::text, request.boss_observation, 'Jefatura'),
+          (request.regional_manager_employee_id, request.regional_reviewed_at, request.regional_status::text, request.regional_observation, 'Jefatura regional'),
+          (request.liaison_employee_id, request.liaison_reviewed_at, request.liaison_status::text, request.liaison_observation, 'Enlace de RR. HH.'),
+          (request.hr_employee_id, request.hr_reviewed_at, request.hr_status::text, request.hr_observation, 'Recursos Humanos')
+        ) review(actor_id, reviewed_at, decision, observation, step)
+       WHERE review.actor_id = $1 AND review.reviewed_at >= $2::date
+         AND review.reviewed_at < ($3::date + INTERVAL '1 day')
+      UNION ALL
+      SELECT permit.id, 'exit-permit'::text, permit.exit_date, COALESCE(permit.end_date, permit.exit_date), review.reviewed_at,
+             review.decision, review.observation, review.step,
+             CONCAT_WS(' ', employee."firstName", employee."middleName", employee."lastName", employee."secondLastName"), NULL::text
+        FROM employee_exit_permits permit
+        JOIN employees employee ON employee.id = permit.employee_id
+        CROSS JOIN LATERAL (VALUES
+          (permit.boss_employee_id, permit.boss_reviewed_at, permit.boss_status::text, permit.boss_observation, 'Jefatura'),
+          (permit.liaison_employee_id, permit.liaison_reviewed_at, permit.liaison_status::text, permit.liaison_observation, 'Enlace de RR. HH.'),
+          (permit.hr_employee_id, permit.hr_reviewed_at, permit.hr_status::text, permit.hr_observation, 'Recursos Humanos')
+        ) review(actor_id, reviewed_at, decision, observation, step)
+       WHERE review.actor_id = $1 AND review.reviewed_at >= $2::date
+         AND review.reviewed_at < ($3::date + INTERVAL '1 day')
+      UNION ALL
+      SELECT request.id, 'leave'::text, request.start_date, request.end_date, review.reviewed_at,
+             review.decision, review.observation, review.step,
+             CONCAT_WS(' ', employee."firstName", employee."middleName", employee."lastName", employee."secondLastName"), request.request_number
+        FROM leave_requests request
+        JOIN employees employee ON employee.id = request.employee_id
+        CROSS JOIN LATERAL (VALUES
+          (request.regional_manager_employee_id, request.regional_reviewed_at, request.regional_status::text, request.regional_observation, 'Jefatura regional'),
+          (request.area_manager_employee_id, request.area_reviewed_at, request.area_status::text, request.area_observation, 'Jefatura de área'),
+          (request.liaison_employee_id, request.liaison_reviewed_at, request.liaison_status::text, request.liaison_observation, 'Enlace de RR. HH.'),
+          (request.hr_employee_id, request.hr_reviewed_at, request.hr_status::text, request.hr_observation, 'Recursos Humanos'),
+          (request.director_employee_id, request.director_reviewed_at, request.director_status::text, request.director_observation, 'Resolución final')
+        ) review(actor_id, reviewed_at, decision, observation, step)
+       WHERE review.actor_id = $1 AND review.reviewed_at >= $2::date
+         AND review.reviewed_at < ($3::date + INTERVAL '1 day')
+    `;
+  }
+
+  private applyAssignmentSearch(
+    query: any,
+    search: string | undefined,
+    place: string,
+  ) {
+    if (!search) return;
+    const value = `%${search}%`;
+    query.andWhere(
+      `LOWER(CONCAT_WS(' ', employee."firstName", employee."middleName", employee."lastName", employee."secondLastName", employee.biometric_id, ${place}.name)) LIKE :historySearch`,
+      { historySearch: value },
+    );
+  }
+
+  private employeeName(employee: any) {
+    return [
+      employee?.firstName,
+      employee?.middleName,
+      employee?.lastName,
+      employee?.secondLastName,
+    ]
+      .filter(Boolean)
+      .join(' ');
+  }
+
+  private employeeCode(employee: any) {
+    return employee?.biometric_id
+      ? `EMP-${String(employee.biometric_id).padStart(4, '0')}`
+      : 'EMP-0000';
+  }
+
+  private previousDate(value: Date) {
+    const date = new Date(value);
+    date.setDate(date.getDate() - 1);
+    return date;
   }
 
   async checkEmployeeAccess(areaId: string, employeeId: string) {

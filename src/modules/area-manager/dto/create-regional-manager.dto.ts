@@ -1,4 +1,4 @@
-import { IsBoolean, IsOptional, IsUUID } from 'class-validator';
+import { IsBoolean, IsDateString, IsOptional, IsUUID } from 'class-validator';
 
 export class CreateRegionalManagerDto {
   @IsUUID()
@@ -6,6 +6,9 @@ export class CreateRegionalManagerDto {
 
   @IsUUID()
   employee_id: string;
+
+  @IsDateString()
+  assignment_start_date: string;
 
   @IsBoolean()
   @IsOptional()

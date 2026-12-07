@@ -31,6 +31,40 @@ export class AreaManagerController {
     return this.areaManagerService.findAll(query);
   }
 
+  @Get('history')
+  findAssignmentHistory(
+    @Query('scope') scope: string,
+    @Query('search') search?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.areaManagerService.findAssignmentHistory({
+      scope,
+      search,
+      page,
+      limit,
+    });
+  }
+
+  @Get('history/:scope/:id/activity')
+  findAssignmentActivity(
+    @Param('scope') scope: string,
+    @Param('id') id: string,
+    @Query('type') type?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.areaManagerService.findAssignmentActivity(scope, id, {
+      type,
+      from,
+      to,
+      page,
+      limit,
+    });
+  }
+
   @Get('access')
   checkAccess(@Query() query: CheckAreaManagerAccessDto) {
     return this.areaManagerService.checkEmployeeAccess(
@@ -58,6 +92,7 @@ export class AreaManagerController {
   assignLeaveFinalApprover(@Body() dto: AssignLeaveFinalApproverDto) {
     return this.regionalManagerService.assignLeaveFinalApprover(
       dto.employee_id,
+      dto.assignment_start_date,
     );
   }
 
@@ -103,7 +138,10 @@ export class AreaManagerController {
   }
 
   @Get('regional/:id/signature')
-  async getRegionalSignature(@Param('id') id: string, @Res() response: Response) {
+  async getRegionalSignature(
+    @Param('id') id: string,
+    @Res() response: Response,
+  ) {
     const signature = await this.regionalManagerService.getSignature(id);
     response.type(signature.mimeType);
     response.setHeader('Cache-Control', 'private, no-store');

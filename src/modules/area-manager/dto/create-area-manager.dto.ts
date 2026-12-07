@@ -17,6 +17,9 @@ export class CreateAreaManagerDto {
   @IsBoolean()
   is_a_delegate: boolean;
 
+  @IsDateString()
+  assignment_start_date: string;
+
   @ValidateIf((o) => o.is_a_delegate === true)
   @IsDateString()
   delegation_end_date?: string | null;

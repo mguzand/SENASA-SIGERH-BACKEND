@@ -25,6 +25,12 @@ export class RegionalManager {
   @Column({ default: true })
   is_active: boolean;
 
+  @Column({ type: 'date', nullable: true })
+  assignment_start_date: Date | null;
+
+  @Column({ type: 'date', nullable: true })
+  assignment_end_date: Date | null;
+
   @Column({
     type: 'varchar',
     length: 30,
