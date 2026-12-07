@@ -462,12 +462,19 @@ export class AreaManagerService {
     if (!assignment)
       throw new NotFoundException('Gestión histórica no encontrada');
 
-    const startDate = serializeDateOnly(assignment.assignment_start_date);
+    // Keep the history usable for legacy rows created before assignment periods
+    // were introduced. Production databases may already have the columns through
+    // schema synchronization while still containing rows that were never backfilled.
+    const startDate =
+      serializeDateOnly(assignment.assignment_start_date) ||
+      serializeDateOnly(assignment.created_at) ||
+      '1900-01-01';
     const endDate =
       serializeDateOnly(assignment.assignment_end_date) ||
+      serializeDateOnly(assignment.updated_at) ||
       serializeDateOnly(new Date())!;
     const from =
-      params.from && params.from > startDate! ? params.from : startDate;
+      params.from && params.from > startDate ? params.from : startDate;
     const to = params.to && params.to < endDate ? params.to : endDate;
     const allowedTypes = ['all', 'vacation', 'exit-permit', 'leave'];
     const type = allowedTypes.includes(params.type || '')
@@ -505,7 +512,7 @@ export class AreaManagerService {
       SELECT request.id, 'vacation'::text AS request_type,
              request.start_date, request.end_date, review.reviewed_at,
              review.decision, review.observation, review.step,
-             CONCAT_WS(' ', employee."firstName", employee."middleName", employee."lastName", employee."secondLastName") AS employee_name,
+             CONCAT_WS(' ', employee.first_name, employee.middle_name, employee.last_name, employee.second_last_name) AS employee_name,
              NULL::text AS request_number
         FROM vacation_requests request
         JOIN employees employee ON employee.id = request.employee_id
@@ -520,7 +527,7 @@ export class AreaManagerService {
       UNION ALL
       SELECT permit.id, 'exit-permit'::text, permit.exit_date, COALESCE(permit.end_date, permit.exit_date), review.reviewed_at,
              review.decision, review.observation, review.step,
-             CONCAT_WS(' ', employee."firstName", employee."middleName", employee."lastName", employee."secondLastName"), NULL::text
+             CONCAT_WS(' ', employee.first_name, employee.middle_name, employee.last_name, employee.second_last_name), NULL::text
         FROM employee_exit_permits permit
         JOIN employees employee ON employee.id = permit.employee_id
         CROSS JOIN LATERAL (VALUES
@@ -533,7 +540,7 @@ export class AreaManagerService {
       UNION ALL
       SELECT request.id, 'leave'::text, request.start_date, request.end_date, review.reviewed_at,
              review.decision, review.observation, review.step,
-             CONCAT_WS(' ', employee."firstName", employee."middleName", employee."lastName", employee."secondLastName"), request.request_number
+             CONCAT_WS(' ', employee.first_name, employee.middle_name, employee.last_name, employee.second_last_name), request.request_number
         FROM leave_requests request
         JOIN employees employee ON employee.id = request.employee_id
         CROSS JOIN LATERAL (VALUES
@@ -556,7 +563,7 @@ export class AreaManagerService {
     if (!search) return;
     const value = `%${search}%`;
     query.andWhere(
-      `LOWER(CONCAT_WS(' ', employee."firstName", employee."middleName", employee."lastName", employee."secondLastName", employee.biometric_id, ${place}.name)) LIKE :historySearch`,
+      `LOWER(CONCAT_WS(' ', employee.first_name, employee.middle_name, employee.last_name, employee.second_last_name, employee.biometric_id, ${place}.name)) LIKE :historySearch`,
       { historySearch: value },
     );
   }
