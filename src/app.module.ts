@@ -6,6 +6,7 @@ import { DatabaseModule } from './database/database.module';
 import { APP_GUARD } from '@nestjs/core';
 import { ModelsModule } from './modules/models.module';
 import { GlobalJwtAuthGuard } from './common/guards/global-jwt.guard';
+import { ModuleWritePermissionGuard } from './common/guards/module-write-permission.guard';
 import { AuthModule } from './common/auth/auth.module';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { join } from 'path';
@@ -39,6 +40,10 @@ import { WellKnownController } from './wellknown.controller';
     {
       provide: APP_GUARD,
       useClass: GlobalJwtAuthGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: ModuleWritePermissionGuard,
     },
   ],
 })
