@@ -32,6 +32,11 @@ export class LeaveRequestsController {
     return this.service.findMine(this.userId(req));
   }
 
+  @Get('legal-catalog/mine')
+  legalCatalog(@Req() req: AuthenticatedRequest) {
+    return this.service.getMyLegalCatalog(this.userId(req));
+  }
+
   @Patch(':id/documents')
   updateDocuments(
     @Req() req: AuthenticatedRequest,

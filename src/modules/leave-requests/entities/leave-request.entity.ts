@@ -21,6 +21,7 @@ import {
 } from '../enums/leave-request.enums';
 import { LeaveVacationImpact } from './leave-vacation-impact.entity';
 import { LeaveRequestDocument } from './leave-request-document.entity';
+import { LeaveLegalRegime } from '../leave-legal-catalog';
 
 @Entity('leave_requests')
 export class LeaveRequest {
@@ -65,6 +66,9 @@ export class LeaveRequest {
 
   @Column({ name: 'reason_type', type: 'enum', enum: LeaveReasonType, default: LeaveReasonType.PERSONAL })
   reasonType: LeaveReasonType;
+
+  @Column({ name: 'legal_regime', type: 'varchar', length: 20, default: LeaveLegalRegime.AGREEMENT })
+  legalRegime: LeaveLegalRegime;
 
   @Column({ type: 'enum', enum: LeaveRelationship, nullable: true })
   relationship: LeaveRelationship | null;

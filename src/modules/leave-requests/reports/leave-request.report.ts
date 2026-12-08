@@ -5,6 +5,7 @@ import {
   LeaveReasonType,
   LeaveRequestType,
 } from '../enums/leave-request.enums';
+import { LeaveLegalRegime, leaveRegimeForModality } from '../leave-legal-catalog';
 
 export type LeavePdfDestination = 'HR' | 'DIRECTOR' | 'FINAL';
 const DIRECTOR = 'DR. RAFAEL ENRIQUE RODRIGUEZ ALVARADO';
@@ -33,7 +34,7 @@ const leaveLabel = (request: LeaveRequest) =>
   request.type === LeaveRequestType.PAID
     ? 'LICENCIA REMUNERADA'
     : 'LICENCIA NO REMUNERADA';
-const legalBasis = (request: LeaveRequest) =>
+const agreementLegalBasis = (request: LeaveRequest) =>
   ({
     [LeaveReasonType.DEATH]:
       'Fundamentando la petición del colaborador en el ARTÍCULO 130 del REGLAMENTO DE LA LEY DE SERVICIO CIVIL: LICENCIAS REMUNERADAS, numeral 2, inciso a): Por duelo, si hubiere fallecido uno de los padres del servidor o uno de sus hijos, hermanos, cónyuge o compañera o compañero de hogar, se concederán cinco (5) días hábiles; si el fallecido hubiere habitado en lugar diferente al domicilio del servidor, se podrán conceder hasta nueve (9) días hábiles, atendiendo la distancia y demás circunstancias.',
@@ -62,6 +63,28 @@ const legalBasis = (request: LeaveRequest) =>
     [LeaveReasonType.OTHER_JUSTIFIED]:
       'Fundamentando la petición del colaborador en el ARTÍCULO 134 del REGLAMENTO DE LA LEY DE SERVICIO CIVIL, numeral 6: Otras razones calificadas previstas en el Reglamento Interior o que, a juicio del titular de la dependencia, fueren de conveniencia o interés para la Administración Pública.',
   })[request.reasonType];
+
+const contractLegalBasis = (request: LeaveRequest) =>
+  ({
+    [LeaveReasonType.IHSS]: 'Fundamentando la petición del colaborador en el ARTÍCULO 44, numeral 1, del REGLAMENTO INTERNO DEL SENASA: Por enfermedad, gravidez o maternidad, accidentes u otras causas previstas en la Ley del Seguro Social y demás leyes de prevención y seguridad social, por el tiempo que disponga el IHSS.',
+    [LeaveReasonType.DEATH]: 'Fundamentando la petición del colaborador en el ARTÍCULO 44, numeral 2, inciso a), del REGLAMENTO INTERNO DEL SENASA: Por duelo ante el fallecimiento de padres, hijos, hermanos, cónyuge o compañera o compañero de hogar, se concederán cinco (5) días hábiles, o nueve (9) cuando el fallecido hubiere habitado o el funeral se realice fuera del domicilio del colaborador.',
+    [LeaveReasonType.EXTENDED_DEATH]: 'Fundamentando la petición del colaborador en el ARTÍCULO 44, numeral 2, inciso b), del REGLAMENTO INTERNO DEL SENASA: Por fallecimiento de otro pariente comprendido dentro del cuarto grado de consanguinidad o segundo de afinidad, se concederán tres (3) días hábiles.',
+    [LeaveReasonType.MARRIAGE]: 'Fundamentando la petición del colaborador en el ARTÍCULO 44, numeral 3, del REGLAMENTO INTERNO DEL SENASA: Por matrimonio se concederán seis (6) días hábiles, debiendo acreditarse con el Certificado de Matrimonio.',
+    [LeaveReasonType.UNION_EVENT]: 'Fundamentando la petición del colaborador en el ARTÍCULO 44, numeral 4, del REGLAMENTO INTERNO DEL SENASA: Para asistir a asambleas, congresos u otros eventos similares promovidos por organizaciones gremiales legalmente reconocidas, por el tiempo previsto para su duración.',
+    [LeaveReasonType.CALAMITY]: 'Fundamentando la petición del colaborador en el ARTÍCULO 44, numeral 5, del REGLAMENTO INTERNO DEL SENASA: Por calamidad doméstica, caso fortuito o fuerza mayor debidamente comprobada, hasta por ocho (8) días hábiles y, en casos calificados, hasta por treinta (30) días.',
+    [LeaveReasonType.FAMILY_CARE]: 'Fundamentando la petición del colaborador en el ARTÍCULO 44, numeral 5, del REGLAMENTO INTERNO DEL SENASA: Para atender a padres, cónyuge, hijos o abuelos en casos de enfermedad comprobada que requiera atención personal, hasta por ocho (8) días hábiles y, en casos calificados, hasta por treinta (30) días.',
+    [LeaveReasonType.COURT_APPEARANCE]: 'Fundamentando la petición del colaborador en el ARTÍCULO 44, numeral 6, del REGLAMENTO INTERNO DEL SENASA: Por comparecencia ante cualquier Tribunal de Justicia u Órgano Administrativo, por interés legítimo y directo o por citación o emplazamiento legal.',
+    [LeaveReasonType.STUDY]: 'Fundamentando la petición del colaborador en el ARTÍCULO 44, numeral 7, del REGLAMENTO INTERNO DEL SENASA: Por razones de estudio, programas de formación y capacitación, previo análisis y aprobación de Recursos Humanos y autorización de la Dirección del SENASA.',
+    [LeaveReasonType.PERSONAL]: 'Fundamentando la petición del colaborador en el ARTÍCULO 45, numeral 5, del REGLAMENTO INTERNO DEL SENASA: LICENCIAS NO REMUNERADAS, por otras circunstancias calificadas en las que prevalezca el interés personal del colaborador y no el del SENASA, siempre que no se ponga en precario el servicio.',
+  })[request.reasonType];
+
+const legalBasis = (request: LeaveRequest) => {
+  const activeJob = request.employee?.jobRecords?.find((item) => item.isCurrent && item.status === 'ACTIVE') || request.employee?.jobRecords?.[0];
+  const regime = request.legalRegime || leaveRegimeForModality(activeJob?.modality?.name);
+  return regime === LeaveLegalRegime.CONTRACT
+    ? contractLegalBasis(request)
+    : agreementLegalBasis(request);
+};
 
 const reportDate = () =>
   new Intl.DateTimeFormat('es-HN', {

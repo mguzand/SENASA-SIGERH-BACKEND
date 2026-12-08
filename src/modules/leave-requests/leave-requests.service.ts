@@ -45,6 +45,7 @@ import {
 import { PushNotificationsService } from '../push-notifications/push-notifications.service';
 import { RequestAdvanceAuthorizationsService } from '../request-advance-authorizations/request-advance-authorizations.service';
 import { AdvanceAuthorizationType } from '../request-advance-authorizations/entities/request-advance-authorization.entity';
+import { catalogForRegime, LeaveLegalRegime, leaveRegimeForModality } from './leave-legal-catalog';
 
 export const finalLeaveDocumentKinds = (
   businessDays: number,
@@ -122,6 +123,7 @@ export class LeaveRequestsService {
     const activeJob = employee.jobRecords?.find(
       (record) => String(record.status || '').toLowerCase() === 'active',
     );
+    const legalRegime = leaveRegimeForModality(activeJob?.modality?.name);
     if (!activeJob?.area_id || !employee.regional_id) {
       throw new BadRequestException(
         'El empleado no tiene área y regional activas configuradas.',
@@ -159,7 +161,7 @@ export class LeaveRequestsService {
     );
     const requestNumber = `SOL-${String(sequence[0].value).padStart(6, '0')}`;
     const type = dto.type;
-    this.validateLegalRequest(dto, businessDays);
+    this.validateLegalRequest(dto, businessDays, legalRegime);
 
     const regionalManager =
       await this.regionalManagerService.findActiveByRegional(
@@ -189,6 +191,7 @@ export class LeaveRequestsService {
         businessDays,
         type,
         reasonType: dto.reasonType,
+        legalRegime,
         relationship: dto.relationship || null,
         differentDomicile: Boolean(dto.differentDomicile),
         marriageType: dto.marriageType || null,
@@ -276,6 +279,15 @@ export class LeaveRequestsService {
     return requests.map((request) => this.withDocumentStatus(request));
   }
 
+  async getMyLegalCatalog(requesterId: string) {
+    const employee = await this.resolveEmployee(requesterId);
+    const activeJob = employee.jobRecords?.find(
+      (record) => String(record.status || '').toLowerCase() === 'active',
+    );
+    const regime = leaveRegimeForModality(activeJob?.modality?.name);
+    return { regime, employmentType: regime === LeaveLegalRegime.AGREEMENT ? 'ACUERDO' : 'CONTRATO', items: catalogForRegime(regime) };
+  }
+
   async createApprovedByHrWithManager(
     input: {
       employeeId: string;
@@ -320,6 +332,15 @@ export class LeaveRequestsService {
     if (input.reasonType === LeaveReasonType.MARRIAGE && !input.marriageType) {
       throw new BadRequestException('Seleccione el tipo de matrimonio.');
     }
+    const employee = await manager.findOne(Employee, {
+      where: { id: input.employeeId },
+      relations: { regional: true, jobRecords: { area: true, modality: true } },
+    });
+    if (!employee) throw new BadRequestException('Empleado no encontrado.');
+    const activeJob = employee.jobRecords?.find(
+      (record: any) => String(record.status || '').toUpperCase() === 'ACTIVE',
+    );
+    const legalRegime = leaveRegimeForModality(activeJob?.modality?.name);
     this.validateLegalRequest(
       {
         type: input.type,
@@ -333,14 +354,7 @@ export class LeaveRequestsService {
         documents: [],
       },
       businessDays,
-    );
-    const employee = await manager.findOne(Employee, {
-      where: { id: input.employeeId },
-      relations: { regional: true, jobRecords: { area: true } },
-    });
-    if (!employee) throw new BadRequestException('Empleado no encontrado.');
-    const activeJob = employee.jobRecords?.find(
-      (record: any) => String(record.status || '').toUpperCase() === 'ACTIVE',
+      legalRegime,
     );
     if (!activeJob?.area_id) {
       throw new BadRequestException(
@@ -386,6 +400,7 @@ export class LeaveRequestsService {
       businessDays,
       type: input.type,
       reasonType: input.reasonType,
+      legalRegime,
       relationship: input.relationship,
       differentDomicile: input.differentDomicile,
       marriageType: input.marriageType,
@@ -832,6 +847,7 @@ export class LeaveRequestsService {
         documents: [],
       },
       businessDays,
+      request.legalRegime,
     );
     if (approvedByHr && request.type !== dto.type) {
       throw new BadRequestException(
@@ -981,6 +997,7 @@ export class LeaveRequestsService {
           documents: [],
         },
         request.businessDays,
+        request.legalRegime,
       );
       if (request.vacationImpactApplied && request.type !== dto.type) {
         throw new BadRequestException(
@@ -1585,7 +1602,16 @@ export class LeaveRequestsService {
   private validateLegalRequest(
     dto: CreateLeaveRequestDto,
     businessDays: number,
+    legalRegime: LeaveLegalRegime = LeaveLegalRegime.AGREEMENT,
   ) {
+    const definition = catalogForRegime(legalRegime).find(
+      (item) => item.value === dto.reasonType,
+    );
+    if (!definition) {
+      throw new BadRequestException(
+        'El fundamento legal seleccionado no aplica al tipo de contratación del empleado.',
+      );
+    }
     if (dto.reasonType === LeaveReasonType.DEATH) {
       if (dto.relationship === LeaveRelationship.SELF) {
         throw new BadRequestException(
@@ -1604,12 +1630,23 @@ export class LeaveRequestsService {
       );
     }
     if (dto.reasonType === LeaveReasonType.MARRIAGE) {
-      const maximum = dto.marriageType === LeaveMarriageType.FIRST ? 6 : 3;
+      const maximum = legalRegime === LeaveLegalRegime.CONTRACT
+        ? 6
+        : dto.marriageType === LeaveMarriageType.FIRST ? 6 : 3;
       if (businessDays > maximum) {
         throw new BadRequestException(
           `La licencia por matrimonio permite hasta ${maximum} días hábiles para ${dto.marriageType === LeaveMarriageType.FIRST ? 'primeras nupcias' : 'segundas o posteriores nupcias'}.`,
         );
       }
+    }
+    if (
+      legalRegime === LeaveLegalRegime.CONTRACT &&
+      [LeaveReasonType.CALAMITY, LeaveReasonType.FAMILY_CARE].includes(dto.reasonType) &&
+      businessDays > 30
+    ) {
+      throw new BadRequestException(
+        'Esta licencia permite hasta 8 días hábiles y, en casos calificados, hasta 30 días.',
+      );
     }
 
     if (dto.reasonType === LeaveReasonType.PERSONAL) {
@@ -1618,10 +1655,7 @@ export class LeaveRequestsService {
           'La licencia por asuntos personales debe ser sin goce de sueldo.',
         );
       }
-    } else if (
-      dto.reasonType !== LeaveReasonType.STUDY &&
-      dto.type !== LeaveRequestType.PAID
-    ) {
+    } else if (dto.type !== LeaveRequestType.PAID) {
       throw new BadRequestException(
         'El tipo de licencia seleccionado debe ser con goce de sueldo.',
       );
@@ -1755,7 +1789,7 @@ export class LeaveRequestsService {
   private async resolveEmployee(requesterId: string) {
     const user = await this.userRepository.findOne({
       where: { id: requesterId },
-      relations: { employee: { regional: true, jobRecords: { area: true } } },
+      relations: { employee: { regional: true, jobRecords: { area: true, modality: true } } },
     });
     if (!user?.employee)
       throw new NotFoundException(
