@@ -15,12 +15,35 @@ import { AttendanceService } from './attendance.service';
 import { MonthlyAttendancePdfReport } from './reports/monthly-attendance.report';
 import { MonthlyAttendanceExcelReport } from './reports/monthly-attendance-excel.report';
 import { AreaManagerModule } from '../area-manager/area-manager.module';
+import { TeleworkRequest } from '../telework-requests/entities/telework-request.entity';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Employee, VacationRequest, EmployeeExitPermit, LeaveRequest, Holiday, GovernmentVacationDay, EmployeeGovernmentVacationExclusion, Components]), WatchesModule, CommonModule, AreaManagerModule],
-  controllers: [AttendanceController], providers: [AttendanceService, MonthlyAttendancePdfReport, MonthlyAttendanceExcelReport],
+  imports: [
+    TypeOrmModule.forFeature([
+      Employee,
+      VacationRequest,
+      EmployeeExitPermit,
+      LeaveRequest,
+      TeleworkRequest,
+      Holiday,
+      GovernmentVacationDay,
+      EmployeeGovernmentVacationExclusion,
+      Components,
+    ]),
+    WatchesModule,
+    CommonModule,
+    AreaManagerModule,
+  ],
+  controllers: [AttendanceController],
+  providers: [
+    AttendanceService,
+    MonthlyAttendancePdfReport,
+    MonthlyAttendanceExcelReport,
+  ],
 })
 export class AttendanceModule implements OnModuleInit {
   constructor(private readonly attendanceService: AttendanceService) {}
-  async onModuleInit() { await this.attendanceService.ensurePermissionComponent(); }
+  async onModuleInit() {
+    await this.attendanceService.ensurePermissionComponent();
+  }
 }

@@ -10,6 +10,10 @@ export class LeaveDocumentDto {
 }
 
 export class CreateLeaveRequestDto {
+  @IsOptional()
+  @IsBoolean()
+  useAuthorization?: boolean;
+
   @IsEnum(LeaveRequestType)
   type: LeaveRequestType;
 

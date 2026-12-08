@@ -37,6 +37,8 @@ import { RegionalManagerService } from '../area-manager/regional-manager.service
 import { PushNotificationsService } from '../push-notifications/push-notifications.service';
 import { PrinterService } from '../../common/printer/printer.service';
 import { buildVacationRequestReport } from './reports/vacation-request.report';
+import { RequestAdvanceAuthorizationsService } from '../request-advance-authorizations/request-advance-authorizations.service';
+import { AdvanceAuthorizationType } from '../request-advance-authorizations/entities/request-advance-authorization.entity';
 
 @Injectable()
 export class VacationRequestService {
@@ -55,6 +57,7 @@ export class VacationRequestService {
     private readonly regionalManagerService: RegionalManagerService,
     private readonly pushNotifications: PushNotificationsService,
     private readonly printerService: PrinterService,
+    private readonly advanceAuthorizations: RequestAdvanceAuthorizationsService,
   ) {}
 
   async generatePdf(id: string, currentEmployeeId: string) {
@@ -575,6 +578,7 @@ export class VacationRequestService {
     }
 
     const sortedDays = [...new Set(dto.days)].sort();
+    const advanceAuthorization = await this.advanceAuthorizations.requireIfNeeded(dto.employee_id, AdvanceAuthorizationType.VACATION, sortedDays[0], dto.use_authorization !== false);
     await this.assertSelectableVacationDays(sortedDays, dto.employee_id);
     const approval = await this.approvalRoutingService.resolve(
       dto.employee_id,
@@ -647,6 +651,7 @@ export class VacationRequestService {
         .join(', ');
 
       await queryRunner.commitTransaction();
+      await this.advanceAuthorizations.consume(advanceAuthorization);
 
       await this.sendMailToApprover(
         approval.employee,

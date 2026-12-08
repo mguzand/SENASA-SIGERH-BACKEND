@@ -11,6 +11,7 @@ import { VacationMovementModule } from '../vacation-movement/vacation-movement.m
 import { AreaManagerModule } from '../area-manager/area-manager.module';
 import { PushNotificationsModule } from '../push-notifications/push-notifications.module';
 import { CommonModule } from '../../common/common.module';
+import { RequestAdvanceAuthorizationsModule } from '../request-advance-authorizations/request-advance-authorizations.module';
 
 @Module({
   controllers: [VacationRequestController],
@@ -24,6 +25,7 @@ import { CommonModule } from '../../common/common.module';
     AreaManagerModule,
     PushNotificationsModule,
     CommonModule,
+    RequestAdvanceAuthorizationsModule,
   ],
 })
 export class VacationRequestModule {}

@@ -38,6 +38,8 @@ import { WatchUsersModule } from './watch-users/watch-users.module';
 import { PushNotificationsModule } from './push-notifications/push-notifications.module';
 import { VacationRequestSuspensionModule } from './vacation-request-suspension/vacation-request-suspension.module';
 import { DigitalSignatureRequestsModule } from './digital-signature-requests/digital-signature-requests.module';
+import { TeleworkRequestsModule } from './telework-requests/telework-requests.module';
+import { RequestAdvanceAuthorizationsModule } from './request-advance-authorizations/request-advance-authorizations.module';
 
 @Module({
   imports: [
@@ -80,6 +82,8 @@ import { DigitalSignatureRequestsModule } from './digital-signature-requests/dig
     PushNotificationsModule,
     VacationRequestSuspensionModule,
     DigitalSignatureRequestsModule,
+    TeleworkRequestsModule,
+    RequestAdvanceAuthorizationsModule,
   ],
   exports: [],
 })

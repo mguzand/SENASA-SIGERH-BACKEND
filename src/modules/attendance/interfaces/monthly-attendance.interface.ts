@@ -25,6 +25,7 @@ export const ATTENDANCE_CODE_CATALOG = [
   ['PE', 'PERMISO DE ESTUDIO'],
   ['PRN', 'PRENATAL'],
   ['PSNT', 'POSTNATAL'],
+  ['TT', 'TELETRABAJO'],
 ] as const;
 
 export interface MonthlyAttendanceDay {
@@ -73,6 +74,7 @@ export interface AttendanceIncident {
     | 'GOVERNMENT_VACATION'
     | 'PAID_LEAVE'
     | 'UNPAID_LEAVE'
+    | 'TELEWORK'
     | 'PERMIT';
   description: string;
   affectsVacationBalance?: boolean;

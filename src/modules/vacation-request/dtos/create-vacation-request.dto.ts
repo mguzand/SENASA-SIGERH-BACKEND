@@ -5,6 +5,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  IsBoolean,
 } from 'class-validator';
 
 export class CreateVacationRequestDto {
@@ -21,4 +22,8 @@ export class CreateVacationRequestDto {
   @IsOptional()
   @IsString()
   employee_comment?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  use_authorization?: boolean;
 }

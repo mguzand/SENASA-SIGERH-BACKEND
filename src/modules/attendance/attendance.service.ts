@@ -1,4 +1,10 @@
-import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -16,6 +22,10 @@ import {
   LeaveRequestType,
 } from '../leave-requests/enums/leave-request.enums';
 import { VacationRequest } from '../vacation-request/entities/vacation-request.entity';
+import {
+  TeleworkRequest,
+  TeleworkRequestStatus,
+} from '../telework-requests/entities/telework-request.entity';
 import { WatchesService } from '../watches/watches.service';
 import { RegionalManagerService } from '../area-manager/regional-manager.service';
 import { MonthlyAttendanceFilterDto } from './dto/monthly-attendance-filter.dto';
@@ -91,6 +101,7 @@ export function resolveAttendanceCode(input: {
     'HOLIDAY',
     'UNPAID_LEAVE',
     'PAID_LEAVE',
+    'TELEWORK',
     'PERMIT',
   ];
   const incident = priority
@@ -136,6 +147,13 @@ export function resolveAttendanceCode(input: {
         code: 'L',
         status: 'PAID_LEAVE',
         description: 'Licencia remunerada',
+      };
+    if (incident.kind === 'TELEWORK')
+      return {
+        ...base,
+        code: 'TT',
+        status: 'TELEWORK',
+        description: incident.description,
       };
     const permit = String(incident.permitType || '')
       .trim()
@@ -253,6 +271,8 @@ export class AttendanceService {
     private readonly permits: Repository<EmployeeExitPermit>,
     @InjectRepository(LeaveRequest)
     private readonly leaves: Repository<LeaveRequest>,
+    @InjectRepository(TeleworkRequest)
+    private readonly teleworkRequests: Repository<TeleworkRequest>,
     @InjectRepository(Holiday) private readonly holidays: Repository<Holiday>,
     @InjectRepository(GovernmentVacationDay)
     private readonly governmentDays: Repository<GovernmentVacationDay>,
@@ -313,7 +333,10 @@ export class AttendanceService {
     }));
   }
 
-  async createManualCheckin(dto: CreateManualAttendanceDto, userId?: string | number) {
+  async createManualCheckin(
+    dto: CreateManualAttendanceDto,
+    userId?: string | number,
+  ) {
     await this.assertManualCheckinPermission(userId);
     const employee = await this.employees.findOne({
       where: { id: dto.employeeId },
@@ -331,9 +354,13 @@ export class AttendanceService {
     if (!employee || employee.status !== 'ACTIVE')
       throw new NotFoundException('El empleado no está activo o no existe.');
     if (employee.regional_id !== dto.regionalId)
-      throw new BadRequestException('El empleado no pertenece a la regional seleccionada.');
+      throw new BadRequestException(
+        'El empleado no pertenece a la regional seleccionada.',
+      );
     if (!employee.biometric_id)
-      throw new BadRequestException('El empleado no tiene ID biométrico configurado.');
+      throw new BadRequestException(
+        'El empleado no tiene ID biométrico configurado.',
+      );
 
     const result = await this.watchesService.createManualCheckin(
       employee.biometric_id,
@@ -350,7 +377,9 @@ export class AttendanceService {
 
   private async assertManualCheckinPermission(userId?: string | number) {
     if (userId === undefined || userId === null)
-      throw new ForbiddenException('Debe iniciar sesión para registrar marcaciones.');
+      throw new ForbiddenException(
+        'Debe iniciar sesión para registrar marcaciones.',
+      );
     const permission = await this.components.manager.query(
       `
       SELECT 1
@@ -460,7 +489,9 @@ export class AttendanceService {
       );
     }
     const employeeRegionalIds = [
-      ...new Set(employees.map((employee) => employee.regional_id).filter(Boolean)),
+      ...new Set(
+        employees.map((employee) => employee.regional_id).filter(Boolean),
+      ),
     ];
     const effectiveRegionalId =
       filter.regionalId ||
@@ -567,6 +598,7 @@ export class AttendanceService {
       vacations,
       permits,
       leaves,
+      teleworkRequests,
       holidays,
       governmentDays,
       governmentExclusions,
@@ -619,6 +651,17 @@ export class AttendanceService {
               end,
             })
             .getMany(),
+          this.teleworkRequests
+            .createQueryBuilder('request')
+            .where('request.employee_id IN (:...ids)', { ids: employeeIds })
+            .andWhere('request.status = :approved', {
+              approved: TeleworkRequestStatus.APPROVED,
+            })
+            .andWhere(
+              'request.start_date <= :end AND request.end_date >= :start',
+              { start, end },
+            )
+            .getMany(),
           this.holidays
             .createQueryBuilder('holiday')
             .where('holiday.is_active = true')
@@ -638,6 +681,7 @@ export class AttendanceService {
             .getMany(),
         ])
       : [
+          [],
           [],
           [],
           [],
@@ -685,6 +729,14 @@ export class AttendanceService {
             leave.type === LeaveRequestType.UNPAID
               ? 'Licencia no remunerada'
               : 'Licencia remunerada',
+        }),
+      ),
+    );
+    teleworkRequests.forEach((request) =>
+      this.dateRange(request.start_date, request.end_date).forEach((date) =>
+        add(request.employee_id, date, {
+          kind: 'TELEWORK',
+          description: 'Teletrabajo aprobado',
         }),
       ),
     );

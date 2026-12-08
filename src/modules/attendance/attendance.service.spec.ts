@@ -55,6 +55,7 @@ describe('Attendance report rules', () => {
     ['HOLIDAY', 'F'],
     ['GOVERNMENT_VACATION', 'ACV'],
     ['UNPAID_LEAVE', 'LNR'],
+    ['TELEWORK', 'TT'],
   ] as const)('resolves %s as %s', (kind, code) =>
     expect(
       resolveAttendanceCode({

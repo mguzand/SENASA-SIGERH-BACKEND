@@ -14,6 +14,7 @@ import { LeaveRequestDocument } from './entities/leave-request-document.entity';
 import { LeaveRequestsController } from './leave-requests.controller';
 import { LeaveRequestsService } from './leave-requests.service';
 import { PushNotificationsModule } from '../push-notifications/push-notifications.module';
+import { RequestAdvanceAuthorizationsModule } from '../request-advance-authorizations/request-advance-authorizations.module';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { PushNotificationsModule } from '../push-notifications/push-notification
     AreaManagerModule,
     CommonModule,
     PushNotificationsModule,
+    RequestAdvanceAuthorizationsModule,
   ],
   controllers: [LeaveRequestsController],
   providers: [LeaveRequestsService],

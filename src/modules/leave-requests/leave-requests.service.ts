@@ -43,6 +43,8 @@ import {
   LeavePdfDestination,
 } from './reports/leave-request.report';
 import { PushNotificationsService } from '../push-notifications/push-notifications.service';
+import { RequestAdvanceAuthorizationsService } from '../request-advance-authorizations/request-advance-authorizations.service';
+import { AdvanceAuthorizationType } from '../request-advance-authorizations/entities/request-advance-authorization.entity';
 
 export const finalLeaveDocumentKinds = (
   businessDays: number,
@@ -72,6 +74,7 @@ export class LeaveRequestsService {
     private readonly printerService: PrinterService,
     private readonly storageService: StorageService,
     private readonly pushNotifications: PushNotificationsService,
+    private readonly advanceAuthorizations: RequestAdvanceAuthorizationsService,
   ) {}
 
   async initializeModule() {
@@ -109,11 +112,7 @@ export class LeaveRequestsService {
     const employee = await this.resolveEmployee(requesterId);
     const startDate = this.normalizeDate(dto.startDate);
     const endDate = this.normalizeDate(dto.endDate);
-    if (startDate < this.minimumRetroactiveDate()) {
-      throw new BadRequestException(
-        'Las licencias solo pueden solicitarse hasta 10 días calendario hacia atrás.',
-      );
-    }
+    const advanceAuthorization = await this.advanceAuthorizations.requireIfNeeded(employee.id, AdvanceAuthorizationType.LEAVE, startDate, dto.useAuthorization !== false);
     if (endDate < startDate) {
       throw new BadRequestException(
         'La fecha final no puede ser anterior a la fecha inicial.',
@@ -227,7 +226,6 @@ export class LeaveRequestsService {
         vacationImpactAppliedAt: null,
       }),
     );
-
     const documents = dto.documents || [];
     for (const document of documents) {
       const extension = this.extensionForMime(document.mimeType);
@@ -246,6 +244,7 @@ export class LeaveRequestsService {
         }),
       );
     }
+    await this.advanceAuthorizations.consume(advanceAuthorization);
 
     await sendRequestNotification(
       employee.email,

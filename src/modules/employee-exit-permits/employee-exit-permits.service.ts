@@ -602,6 +602,11 @@ export class EmployeeExitPermitsService {
     let retroactiveAuthorization: ExitPermitRetroactiveAuthorization | null =
       null;
     if (dto.exit_date < minimumRequestDate) {
+      if (dto.use_retroactive_authorization === false) {
+        throw new BadRequestException(
+          'Seleccionaste no usar la autorización de RR. HH.; elige una fecha dentro de los últimos 10 días.',
+        );
+      }
       retroactiveAuthorization = await this.findUsableRetroactiveAuthorization(
         dto.employee_id,
         dto.exit_date,

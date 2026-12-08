@@ -10,6 +10,10 @@ import {
 } from 'class-validator';
 
 export class CreateEmployeeExitPermitDto {
+  @IsBoolean()
+  @IsOptional()
+  use_retroactive_authorization?: boolean;
+
   @IsUUID()
   @IsNotEmpty()
   employee_id: string;
