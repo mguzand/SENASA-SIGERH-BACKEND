@@ -1186,14 +1186,20 @@ export class VacationRequestService {
 
       await queryRunner.commitTransaction();
 
+      const approvedRequest = await this.findOne(id);
+      const attachments = await this.buildApprovedVacationAttachments(
+        approvedRequest,
+      );
+
       await this.notifyVacationStatus(
-        request.employee,
+        approvedRequest.employee,
         VacationRequestStatus.APPROVED,
         'Recursos Humanos aprobó definitivamente su solicitud de vacaciones.',
         dto.observation,
+        attachments,
       );
 
-      return this.findOne(id);
+      return approvedRequest;
     } catch (error) {
       await queryRunner.rollbackTransaction();
       throw error;
@@ -1318,6 +1324,11 @@ export class VacationRequestService {
     status: VacationRequestStatus,
     message: string,
     observation?: string,
+    attachments: Array<{
+      filename: string;
+      content: Buffer;
+      contentType: string;
+    }> = [],
   ) {
     const employeeName =
       [
@@ -1338,6 +1349,7 @@ export class VacationRequestService {
       message,
       observation ? [`Observación: ${observation}`] : [],
       'https://sigerh.senasa.gob.hn/vacations/history',
+      attachments,
     );
     await this.pushNotifications.sendToEmployee(
       employee?.id,
@@ -1345,6 +1357,42 @@ export class VacationRequestService {
       message,
       '/vacations/history',
     );
+  }
+
+  private async buildApprovedVacationAttachments(
+    request: VacationRequest,
+  ): Promise<
+    Array<{ filename: string; content: Buffer; contentType: string }>
+  > {
+    try {
+      const content = await this.pdfStreamToBuffer(
+        this.printerService.createPdf(buildVacationRequestReport(request)),
+      );
+      return [
+        {
+          filename: `vacaciones-aprobadas-${request.id.slice(0, 8)}.pdf`,
+          content,
+          contentType: 'application/pdf',
+        },
+      ];
+    } catch (error) {
+      console.error(
+        `No se pudo generar el PDF de vacaciones aprobado ${request.id}`,
+        error,
+      );
+      return [];
+    }
+  }
+
+  private pdfStreamToBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {
+    return new Promise((resolve, reject) => {
+      const chunks: Buffer[] = [];
+      stream.on('data', (chunk) =>
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)),
+      );
+      stream.on('end', () => resolve(Buffer.concat(chunks)));
+      stream.on('error', reject);
+    });
   }
 
   private applyHrInboxStatusFilter(
