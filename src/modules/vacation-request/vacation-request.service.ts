@@ -1384,7 +1384,9 @@ export class VacationRequestService {
     }
   }
 
-  private pdfStreamToBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {
+  private pdfStreamToBuffer(
+    stream: NodeJS.ReadableStream & { end: () => void },
+  ): Promise<Buffer> {
     return new Promise((resolve, reject) => {
       const chunks: Buffer[] = [];
       stream.on('data', (chunk) =>
@@ -1392,6 +1394,7 @@ export class VacationRequestService {
       );
       stream.on('end', () => resolve(Buffer.concat(chunks)));
       stream.on('error', reject);
+      stream.end();
     });
   }
 
